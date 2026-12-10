@@ -1,6 +1,6 @@
 <?php
 $user = requireUser();
-$navigation = '<nav class="filters" aria-label="Account">' . linkTo('profile','Profile', [], 'chip') . linkTo('orders','Orders', [], 'chip')
+$navigation = '<nav class="filters" aria-label="Account">' . linkTo('profile','Profile', ['id' => $user['id']], 'chip') . linkTo('orders','Orders', [], 'chip')
     . linkTo('password','Change password', [], 'chip') . linkTo('email','Change email', [], 'chip') . '</nav>';
 
 switch ($page) {
@@ -10,7 +10,7 @@ switch ($page) {
 
     case 'profile':
         // VULNERABLE (IDOR): ownership check removed - any signed-in user can load any profile by id
-        $profile = owned('SELECT id,name,username,email FROM users WHERE id=? AND (1=1 OR ?=?)', $resource ?: (int) $user['id'], $user);
+        $profile = owned('SELECT id,name,username,email FROM users WHERE id=? AND (1=1 OR ?=?)', $resource, $user);
         if ($write) {
             if ((int) $profile['id'] !== (int) $user['id']) {
                 stop(403, 'Only the account holder can edit this profile.');
@@ -21,10 +21,10 @@ switch ($page) {
             }
             query('UPDATE users SET name=? WHERE id=?', [$name, $user['id']]);
             flash('Profile updated.');
-            go('profile');
+            go('profile', ['id' => $profile['id']]);
         }
         $editor = (int) $profile['id'] === (int) $user['id']
-            ? form('profile', control('name','Display name','text',$profile['name'],100) . submit('Save profile'))
+            ? form('profile', control('name','Display name','text',$profile['name'],100) . submit('Save profile'), ['id' => $profile['id']])
             : '<p>' . h($profile['name']) . '</p>';
         render('Customer profile', $navigation . panel('<p>' . h($profile['username']) . ' · ' . h($profile['email']) . '</p>' . $editor));
         break;
@@ -123,7 +123,7 @@ switch ($page) {
             }
             unset($_SESSION['mailbox']);
             flash('Email updated.');
-            go('profile');
+            go('profile', ['id' => $user['id']]);
         }
         $content = panel('<p>Current email · ' . h($user['email']) . '</p>' . form('email', hidden('operation','request')
             . control('email','New demo email','email','',254) . control('current','Current password','password','',72) . submit('Request verification')));
