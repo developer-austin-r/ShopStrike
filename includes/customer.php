@@ -9,24 +9,60 @@ switch ($page) {
         break;
 
     case 'profile':
-        // VULNERABLE (IDOR): ownership check removed - any signed-in user can load any profile by id
-        $profile = owned('SELECT id,name,username,email FROM users WHERE id=? AND (1=1 OR ?=?)', $resource, $user);
+        // Ownership enforced: only the account holder (or an admin) can open a profile by id
+        $profile = owned("SELECT id,name,username,email FROM users WHERE id=? AND (id=? OR ?='admin')", $resource, $user);
         if ($write) {
             if ((int) $profile['id'] !== (int) $user['id']) {
                 stop(403, 'Only the account holder can edit this profile.');
+            }
+            $decoded = base64_decode(post('ref'), true);
+            if ($decoded === false || !preg_match('/^cust:([0-9]+)$/', $decoded, $match)) {
+                stop(400, 'This profile reference is invalid.');
             }
             $name = trim(post('name'));
             if ($name === '' || strlen($name) > 100) {
                 reject('Enter a display name of up to 100 bytes.');
             }
-            query('UPDATE users SET name=? WHERE id=?', [$name, $user['id']]);
+            // VULNERABLE (IDOR): the URL id is checked above, but the update targets the account named in the
+            // hidden "ref" field, which is trusted without comparing it to the signed-in user
+            $updated = query('UPDATE users SET name=? WHERE id=?', [$name, id($match[1])]);
+            if ($updated->rowCount() === 0 && !query('SELECT 1 FROM users WHERE id=?', [id($match[1])])->fetch()) {
+                stop(404, 'This record is unavailable.');
+            }
             flash('Profile updated.');
             go('profile', ['id' => $profile['id']]);
         }
         $editor = (int) $profile['id'] === (int) $user['id']
-            ? form('profile', control('name','Display name','text',$profile['name'],100) . submit('Save profile'), ['id' => $profile['id']])
+            ? form('profile', hidden('ref', base64_encode('cust:' . $profile['id'])) . control('name','Display name','text',$profile['name'],100) . submit('Save profile'), ['id' => $profile['id']])
             : '<p>' . h($profile['name']) . '</p>';
-        render('Customer profile', $navigation . panel('<p>' . h($profile['username']) . ' · ' . h($profile['email']) . '</p>' . $editor));
+        $card = (int) $profile['id'] === (int) $user['id']
+            ? form('profile-card', hidden('ref', base64_encode('cust:' . $profile['id'])) . submit('View my contact card'), [], 'compact')
+            : '';
+        render('Customer profile', $navigation . panel('<p>' . h($profile['username']) . ' · ' . h($profile['email']) . '</p>' . $editor . $card));
+        break;
+
+    case 'profile-card':
+        if (!$write) {
+            stop(405, 'Open your contact card from the profile page.');
+        }
+        $decoded = base64_decode(post('ref'), true);
+        if ($decoded === false || !preg_match('/^cust:([0-9]+)$/', $decoded, $match)) {
+            stop(400, 'This contact card reference is invalid.');
+        }
+        // VULNERABLE (IDOR): the decoded account id is trusted - no ownership check against the signed-in user
+        $card = query('SELECT id,name,username,email,role,created_at FROM users WHERE id=?', [id($match[1])])->fetch();
+        if (!$card) {
+            stop(404, 'This record is unavailable.');
+        }
+        $address = query('SELECT label FROM addresses WHERE user_id=? ORDER BY id LIMIT 1', [$card['id']])->fetchColumn();
+        render('Contact card', $navigation . table(['Field','Value'], [
+            ['Name', h($card['name'])],
+            ['Username', h($card['username'])],
+            ['Email', h($card['email'])],
+            ['Account type', h($card['role'])],
+            ['Member since', h($card['created_at'])],
+            ['Delivery address', h($address ?: 'No saved address')],
+        ]));
         break;
 
     case 'orders':
@@ -87,50 +123,29 @@ switch ($page) {
         break;
 
     case 'email':
-        if ($write && post('operation') === 'request') {
-            checkPassword($user, post('current'));
+        if ($write) {
+            // VULNERABLE (missing re-authentication): the current password is no longer required to change email
+            // VULNERABLE (no verification): the new address is applied immediately, without a confirmation code
             $email = trim(post('email'));
             if (!validEmail($email)) {
                 reject('Enter a valid demo email address.');
             }
-            $token = bin2hex(random_bytes(16));
-            query('INSERT INTO email_change_requests VALUES (?,?,?,NOW() + INTERVAL 15 MINUTE)
-                ON DUPLICATE KEY UPDATE email=?,token_hash=?,expires_at=NOW() + INTERVAL 15 MINUTE',
-                [$user['id'], $email, hash('sha256',$token), $email, hash('sha256',$token)]);
-            $_SESSION['mailbox'] = $token;
-            go('email');
-        }
-        if ($write && post('operation') === 'verify') {
             try {
-                $verified = atomic(function () use ($user): bool {
-                    $request = query('SELECT email,token_hash FROM email_change_requests WHERE user_id=? AND expires_at>NOW() FOR UPDATE', [$user['id']])->fetch();
-                    if (!$request || !hash_equals($request['token_hash'], hash('sha256', trim(post('code'))))) {
-                        return false;
-                    }
-                    query('UPDATE users SET email=? WHERE id=?', [$request['email'], $user['id']]);
-                    query('DELETE FROM email_change_requests WHERE user_id=?', [$user['id']]);
-                    query('INSERT INTO audit_logs (actor_id,event) VALUES (?,?)', [$user['id'],'email_changed']);
-                    return true;
-                });
+                query('UPDATE users SET email=? WHERE id=?', [$email, $user['id']]);
             } catch (PDOException $error) {
                 if ($error->getCode() !== '23000') {
                     throw $error;
                 }
-                $verified = false;
+                reject('That email address is already in use.');
             }
-            if (!$verified) {
-                reject('The address could not be verified. Check the code or request a new one.');
-            }
-            unset($_SESSION['mailbox']);
+            query('DELETE FROM email_change_requests WHERE user_id=?', [$user['id']]);
+            query('INSERT INTO audit_logs (actor_id,event) VALUES (?,?)', [$user['id'],'email_changed']);
             flash('Email updated.');
             go('profile', ['id' => $user['id']]);
         }
-        $content = panel('<p>Current email · ' . h($user['email']) . '</p>' . form('email', hidden('operation','request')
-            . control('email','New demo email','email','',254) . control('current','Current password','password','',72) . submit('Request verification')));
-        if (isset($_SESSION['mailbox'])) {
-            $content .= panel('<h2>Simulated inbox</h2><p>Verification code · <code>' . h($_SESSION['mailbox']) . '</code></p>'
-                . form('email', hidden('operation','verify') . control('code','Verification code','text','',32) . submit('Verify email')));
-        }
+        // VULNERABLE (CSRF): the email change form no longer carries a CSRF token (and the server never checks one)
+        $content = panel('<p>Current email · ' . h($user['email']) . '</p>' . form('email',
+            control('email','New demo email','email','',254) . submit('Change email'), [], '', false));
         render('Change email', $navigation . $content);
         break;
 }

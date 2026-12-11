@@ -52,11 +52,17 @@ if ($write) {
 
     $username = trim(post('username'));
     $password = post('password');
-    // VULNERABLE (SQL injection): username is concatenated directly into the query string
-    $user = db()->query("SELECT id,password_hash,session_version FROM users WHERE username = '" . $username . "'")->fetch();
-    $hash = $user['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
-    $verified = password_verify(validPassword($password) ? $password : 'invalid input', $hash);
-    if (!$user || !$verified || !validPassword($password)) {
+    if (strlen($password) > 72) {
+        stop(401, 'The username or password was incorrect.');
+    }
+    $hash = query('SELECT password_hash FROM users WHERE username = ?', [$username])->fetchColumn()
+        ?: '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+    $passwordOk = $password !== '' && password_verify($password, $hash) ? 1 : 0;
+    // VULNERABLE (SQL injection - auth bypass): username is concatenated into the login query, and the
+    // password result is only enforced by the trailing "AND 1 = ?" clause. A payload such as  manager'-- -
+    // comments that clause out, so the account is returned with any (or an empty) password.
+    $user = db()->query("SELECT id,session_version FROM users WHERE username = '" . $username . "' AND 1 = " . $passwordOk . " LIMIT 1")->fetch();
+    if (!$user) {
         stop(401, 'The username or password was incorrect.');
     }
     query('INSERT INTO audit_logs (actor_id,event) VALUES (?,?)', [$user['id'], 'login']);
@@ -65,4 +71,4 @@ if ($write) {
     go('account');
 }
 render('Sign in', panel(form('login', control('username', 'Username', 'text', '', 40)
-    . control('password', 'Password', 'password', '', 72) . submit('Sign in')) . linkTo('register', 'Create an account')));
+    . control('password', 'Password', 'password', '', 72, false) . submit('Sign in')) . linkTo('register', 'Create an account')));

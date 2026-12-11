@@ -13,7 +13,7 @@ if (!in_array($method, ['GET', 'HEAD', 'POST'], true)) {
 $routes = [
     'auth' => ['login','register','logout'],
     'shop' => ['home','products','search','product','cart','checkout'],
-    'customer' => ['account','profile','orders','order','address','password','email'],
+    'customer' => ['account','profile','profile-card','orders','order','address','password','email'],
     'admin' => ['admin','inventory','product-edit','categories','customers','admin-orders','reviews'],
     'lab' => ['lab','lab-topic'],
 ];

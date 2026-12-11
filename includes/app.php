@@ -6,7 +6,8 @@ ini_set('session.use_strict_mode', '1');
 ini_set('session.use_only_cookies', '1');
 session_name('shopvuln_session');
 // VULNERABLE (cookie theft): HttpOnly disabled so XSS can read the session cookie via document.cookie
-session_set_cookie_params(['path' => rtrim(dirname($_SERVER['SCRIPT_NAME'], defined('SHOPVULN_LAB_ENTRY') ? 2 : 1), '/') . '/', 'httponly' => false, 'samesite' => 'Lax',
+// VULNERABLE (CSRF): SameSite attribute removed from the session cookie
+session_set_cookie_params(['path' => rtrim(dirname($_SERVER['SCRIPT_NAME'], defined('SHOPVULN_LAB_ENTRY') ? 2 : 1), '/') . '/', 'httponly' => false,
     'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
 session_start();
 header('Cache-Control: no-store');
@@ -48,18 +49,18 @@ function linkTo(string $page, string $label, array $params = [], string $class =
 {
     return '<a class="' . h($class) . '" href="' . h(url($page, $params)) . '">' . h($label) . '</a>';
 }
-function form(string $page, string $body, array $params = [], string $class = ''): string
+function form(string $page, string $body, array $params = [], string $class = '', bool $csrf = true): string
 {
     $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
-    return '<form method="post" class="' . h($class) . '" action="' . h(url($page, $params)) . '">' . hidden('csrf', $_SESSION['csrf']) . $body . '</form>';
+    return '<form method="post" class="' . h($class) . '" action="' . h(url($page, $params)) . '">' . ($csrf ? hidden('csrf', $_SESSION['csrf']) : '') . $body . '</form>';
 }
 function hidden(string $key, mixed $value): string
 {
     return '<input type="hidden" name="' . h($key) . '" value="' . h($value) . '">';
 }
-function control(string $name, string $label, string $type = 'text', string $value = '', int $max = 120): string
+function control(string $name, string $label, string $type = 'text', string $value = '', int $max = 120, bool $required = true): string
 {
-    return '<label>' . h($label) . '<input required name="' . h($name) . '" type="' . h($type) . '" value="' . h($value) . '" maxlength="' . $max . '"></label>';
+    return '<label>' . h($label) . '<input' . ($required ? ' required' : '') . ' name="' . h($name) . '" type="' . h($type) . '" value="' . h($value) . '" maxlength="' . $max . '"></label>';
 }
 function submit(string $label): string
 {
