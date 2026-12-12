@@ -6,9 +6,16 @@ function artwork(array $product): string
 }
 function productCard(array $product): string
 {
-    return '<article class="product-card"><a href="' . h(url('product', ['id' => $product['id']])) . '">' . artwork($product)
+    $badges = [['Best seller', 'top'], ['New', 'new'], ['Hot deal', 'hot'], ['', ''], ['Limited', ''], ['New', 'new']];
+    [$badge, $tone] = $badges[(int) $product['id'] % count($badges)];
+    $rating = [4.9, 4.7, 4.8, 4.6, 4.9, 4.5][(int) $product['id'] % 6];
+    $count = 40 + ((int) $product['id'] * 37) % 260;
+    return '<article class="product-card">' . ($badge !== '' ? '<span class="badge ' . $tone . '">' . $badge . '</span>' : '')
+        . '<a href="' . h(url('product', ['id' => $product['id']])) . '">' . artwork($product)
         . '<div class="card-body"><small>' . h($product['category']) . '</small><h3>' . h($product['name'])
-        . '</h3><strong>' . money((int) $product['price_cents']) . '</strong></div></a></article>';
+        . '</h3><div class="card-meta"><strong>' . money((int) $product['price_cents']) . '</strong><span class="stars" aria-label="Rated ' . $rating . ' out of 5">'
+        . '<i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><span>' . $rating . ' (' . $count . ')</span></span></div>'
+        . '<span class="ship-note"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Free delivery in 2–4 days</span></div></a></article>';
 }
 function cartId(array $user): int
 {
@@ -36,8 +43,27 @@ if (in_array($page, ['home','products','search'], true)) {
     }
     $content = '';
     if ($page === 'home') {
-        $content = '<section class="hero"><div><p class="eyebrow">THE SHOPVULN EDIT</p><h1>Good gear.<br>Better days.</h1><p>Thoughtfully chosen tech, carry and workspace essentials.</p>'
-            . linkTo('products', 'Shop the collection', [], 'button') . '</div><div class="hero-image" aria-hidden="true"><img src="assets/products/audio.png" alt="" width="480" height="320"></div></section><h2>Shop the collection</h2>';
+        $content = '<section class="hero"><div><p class="eyebrow"><i class="fa-solid fa-bolt"></i> THE SHOPVULN EDIT · WINTER 2026</p><h1>Good gear.<br><em>Better days.</em></h1>'
+            . '<p>Thoughtfully chosen tech, carry and workspace essentials. Designed to last, priced to love, and delivered to your door in days.</p>'
+            . '<div class="hero-actions">' . linkTo('products', 'Shop the collection', [], 'button') . linkTo('lab', 'Visit the Security Lab', [], 'button ghost') . '</div>'
+            . '<div class="hero-stats"><div><strong>12k+</strong><span>Happy shoppers</span></div><div><strong>4.8★</strong><span>Average rating</span></div><div><strong>48h</strong><span>Express dispatch</span></div></div></div>'
+            . '<div class="hero-image" aria-hidden="true"><span class="hero-tag one"><i class="fa-solid fa-fire"></i> Up to 30% off audio</span><img src="assets/products/audio.png" alt="" width="480" height="320"><span class="hero-tag two"><i class="fa-solid fa-star"></i> 4.9 · Studio favourite</span></div></section>'
+            . '<section class="perks" aria-label="Why shop with us">'
+            . '<div class="perk"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><div><strong>Free shipping</strong><span>On every order over $75</span></div></div>'
+            . '<div class="perk"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><div><strong>30-day returns</strong><span>No questions asked</span></div></div>'
+            . '<div class="perk"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><div><strong>2-year warranty</strong><span>On all electronics</span></div></div>'
+            . '<div class="perk"><i class="fa-solid fa-headset" aria-hidden="true"></i><div><strong>Real humans</strong><span>Support 7 days a week</span></div></div></section>'
+            . '<section class="banner-grid" aria-label="Current offers">'
+            . '<a class="banner banner-main" href="' . h(url('products')) . '"><img src="assets/products/camera.png" alt="" width="480" height="320"><span class="pill">Flash sale · ends Sunday</span><h3>Capture more for less.<br>Up to 30% off.</h3><p>Cameras, lenses and creator kits at our lowest prices of the season.</p><span class="go">Shop the sale <i class="fa-solid fa-arrow-right"></i></span></a>'
+            . '<div class="banner-side">'
+            . '<a class="banner banner-coral" href="' . h(url('products')) . '"><img src="assets/products/travel.png" alt="" width="480" height="320"><span class="pill">New in</span><h3>Travel light</h3><p>Carry-ons built for every adventure.</p><span class="go">Explore <i class="fa-solid fa-arrow-right"></i></span></a>'
+            . '<a class="banner banner-dark" href="' . h(url('products')) . '"><img src="assets/products/watch.png" alt="" width="480" height="320"><span class="pill">Bundle &amp; save</span><h3>Buy 2, get 15% off</h3><p>Mix and match any accessories.</p><span class="go">Build a bundle <i class="fa-solid fa-arrow-right"></i></span></a>'
+            . '</div></section>'
+            . '<div class="section-head"><div><p class="eyebrow">Browse</p><h2>Shop by category</h2></div><p>Everything you need, neatly sorted.</p></div><div class="cat-tiles">';
+        foreach (query('SELECT c.id,c.name,MIN(p.artwork) AS artwork FROM categories c LEFT JOIN products p ON p.category_id=c.id AND p.active=1 GROUP BY c.id,c.name ORDER BY c.name LIMIT 6')->fetchAll() as $tile) {
+            $content .= '<a class="cat-tile" href="' . h(url('products', ['category' => $tile['id']])) . '">' . artwork(['artwork' => (string) $tile['artwork']]) . h($tile['name']) . '</a>';
+        }
+        $content .= '</div><div class="section-head"><div><p class="eyebrow">Trending now</p><h2>Shop the collection</h2></div><p>Hand-picked favourites our customers can’t stop talking about.</p></div>';
     }
     $content .= '<nav aria-label="Product categories" class="filters">' . $filters . '</nav>';
     if ($keyword !== '') {
@@ -45,6 +71,17 @@ if (in_array($page, ['home','products','search'], true)) {
         $content .= '<p>Results for <strong>' . $keyword . '</strong></p>';
     }
     $content .= $products ? '<div class="catalog">' . implode('', array_map('productCard', $products)) . '</div>' : panel('<p>No products match this selection.</p>');
+    if ($page === 'home') {
+        $content .= '<section class="deal-strip" aria-label="Deal of the week"><div><p class="eyebrow"><i class="fa-solid fa-clock"></i> Deal of the week</p><h2>Extra 20% off everything in your cart</h2>'
+            . '<p>Stack it with free shipping. One code, every product, this week only.</p><span class="code">WEEKLY20</span></div>'
+            . '<div class="clock" data-countdown aria-label="Offer countdown"><div><b data-unit="d">02</b><span>Days</span></div><div><b data-unit="h">14</b><span>Hours</span></div><div><b data-unit="m">36</b><span>Mins</span></div><div><b data-unit="s">00</b><span>Secs</span></div></div></section>'
+            . '<div class="section-head"><div><p class="eyebrow">Loved by customers</p><h2>What people are saying</h2></div><p>4.8 out of 5 from 12,000+ verified reviews.</p></div><div class="quotes">'
+            . '<blockquote class="quote"><span class="stars"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></span><p>“The headphones arrived in two days and sound incredible. Packaging felt premium too — great gift.”</p><footer><span class="avatar">P</span> Priya · Bengaluru</footer></blockquote>'
+            . '<blockquote class="quote"><span class="stars"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></span><p>“My desk setup finally looks the way I wanted. The lamp alone was worth it. Will order again.”</p><footer><span class="avatar c2">D</span> Daniel · Austin</footer></blockquote>'
+            . '<blockquote class="quote"><span class="stars"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></span><p>“Returned a bag that was the wrong size — refund came through the next day. Super easy.”</p><footer><span class="avatar c3">M</span> Mei · Singapore</footer></blockquote></div>'
+            . '<section class="cta-band"><div><h2>Join ShopVuln Rewards</h2><p>Earn points on every order, get early access to drops and a birthday treat on us.</p></div>'
+            . linkTo($viewer ? 'account' : 'register', $viewer ? 'View your rewards' : 'Create a free account', [], 'button') . '</section>';
+    }
     render($page === 'search' ? 'Search products' : 'Shop', $content, $page === 'home');
     return;
 }
@@ -68,7 +105,12 @@ if ($page === 'product') {
     }
     $buy = $viewer ? form('cart', hidden('product', $resource) . hidden('operation', 'add') . submit('Add to cart')) : linkTo('login', 'Sign in to shop', [], 'button');
     $content = '<section class="detail">' . artwork($product) . panel('<p class="eyebrow">' . h($product['category']) . '</p><p>' . h($product['description'])
-        . '</p><p class="price">' . money((int) $product['price_cents']) . '</p>' . $buy) . '</section><h2>Customer reviews</h2>';
+        . '</p><p class="price">' . money((int) $product['price_cents']) . ' <small class="muted" style="font-size:1rem;font-weight:600;text-decoration:line-through">'
+        . money((int) round($product['price_cents'] * 1.25)) . '</small></p>'
+        . '<div class="offer-box"><i class="fa-solid fa-tag" aria-hidden="true"></i><span>Use code <b>HELLO10</b> at checkout for an extra 10% off your first order.</span></div>' . $buy
+        . '<ul class="trust"><li><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Free delivery in 2–4 business days</li><li><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> 30-day free returns</li>'
+        . '<li><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> 2-year ShopVuln warranty</li><li><i class="fa-solid fa-box-open" aria-hidden="true"></i> In stock · ships within 24 hours</li></ul>')
+        . '</section><h2>Customer reviews</h2>';
     $reviews = query('SELECT r.rating,r.body,u.name FROM product_reviews r JOIN users u ON u.id=r.user_id WHERE r.product_id=? ORDER BY r.id DESC', [$resource])->fetchAll();
     foreach ($reviews as $review) {
         // VULNERABLE (stored XSS): review body rendered without HTML-encoding
@@ -164,7 +206,11 @@ foreach ($lines as $line) {
         : h($line['quantity']);
     $rows[] = [h($line['name']) . ($line['active'] ? '' : ' · Unavailable'), $quantity, money($subtotal)];
 }
-$content = table(['Product','Quantity','Subtotal'], $rows) . '<p class="price">Total ' . money($total) . '</p>';
+$freeShipping = 7500;
+$content = '<div class="ship-bar"><p><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> '
+    . ($total >= $freeShipping ? 'Nice! Your order ships free.' : 'Add ' . money($freeShipping - $total) . ' more to unlock free shipping.')
+    . '</p><div class="track"><div class="fill" style="width:' . min(100, (int) round($total / $freeShipping * 100)) . '%"></div></div></div>'
+    . table(['Product','Quantity','Subtotal'], $rows) . '<p class="price">Total ' . money($total) . '</p>';
 if ($page === 'cart') {
     $content .= '<p>Set quantity to zero to remove an item.</p>' . linkTo('checkout', 'Checkout', [], 'button');
 } else {
