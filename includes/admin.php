@@ -145,7 +145,9 @@ switch ($page) {
         $rows = [];
         foreach (query('SELECT r.id,r.body,r.rating,p.name AS product,u.username FROM product_reviews r JOIN products p ON p.id=r.product_id
             JOIN users u ON u.id=r.user_id ORDER BY r.id DESC')->fetchAll() as $review) {
-            $rows[] = [h($review['product']),h($review['username']),h($review['rating']) . '/5',h($review['body']),
+            // $rows[] = [h($review['product']),h($review['username']),h($review['rating']) . '/5',h($review['body']),
+            //     form('reviews', hidden('review',$review['id']) . submit('Remove'), [], 'compact')];
+            $rows[] = [h($review['product']),h($review['username']),h($review['rating']) . '/5',$review['body'],
                 form('reviews', hidden('review',$review['id']) . submit('Remove'), [], 'compact')];
         }
         render('Review moderation', $navigation . table(['Product','Customer','Rating','Review','Moderate'], $rows));
